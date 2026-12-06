@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-07",
+  "generated_at": "2026-12-07 01:09",
+  "total_stocks": 82,
+  "stats": {
+    "total": 82,
+    "pure": 17,
+    "strong": 17,
+    "good": 31,
+    "ok": 17,
+    "excellent": 0,
+    "near_support": 5,
+    "warning": 6,
+    "avg_rr": 3.67,
+    "sectors": 29,
+    "rsi_overbought": 19,
+    "rsi_oversold": 2,
+    "macd_bullish": 29,
+    "macd_bearish": 0,
+    "uptrend": 44,
+    "downtrend": 0
+  }
+}
