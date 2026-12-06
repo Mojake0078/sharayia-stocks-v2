@@ -30,6 +30,7 @@ from repo_store import report_path, summary_path, write_summary
 from telegram_utils import (
     send_message, send_document, send_daily_report,
     send_error_report, send_startup_message, send_price_warning,
+    TelegramRejected,
 )
 from fetch_egxbot import fetch_all_egxbot
 from fetch_tradingview import fetch_all_tradingview
@@ -44,6 +45,23 @@ from build_excel import build_all_excel
 def log(message: str):
     timestamp = datetime.now(CAIRO_TZ).strftime("%Y-%m-%d %H:%M:%S")
     print(f"[{timestamp}] {message}", flush=True)
+
+
+def write_delivery_summary(delivered: bool, detail: str = ""):
+    """يكتب حالة التسليم في ملخص الـ run، عشان الـ run الأخضر يبقى معناه إن التقرير وصل فعلاً."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            if delivered:
+                f.write("## ✅ التقرير وصل تليجرام\n\nالتقرير اتبعت على تليجرام في الـ run ده.\n")
+            else:
+                f.write("## ❌ التقرير مجاش\n\nتليجرام رفض الإرسال، فالتقرير **لم يصل**.\n\n")
+                if detail:
+                    f.write(f"```\n{detail}\n```\n")
+    except Exception as e:
+        log(f"⚠️ Could not write the job summary: {e}")
 
 
 # ============================================================
@@ -181,15 +199,23 @@ async def daily_pipeline_async():
         write_summary(stats, len(df_final), summary_path())
         log(f"✅ Summary: {summary_path()}")
 
-        # 9) إرسال التقرير
+        # 9) إرسال التقرير - لو تليجرام رفض، الـ run يفشل
         log("\n📱 Sending report...")
-        send_daily_report(stats)
+        try:
+            send_daily_report(stats)
 
-        if os.path.exists(EXCEL_FILE):
-            send_document(
-                EXCEL_FILE,
-                caption=f"📊 تقرير {datetime.now(CAIRO_TZ).strftime('%Y-%m-%d')}"
-            )
+            if os.path.exists(EXCEL_FILE):
+                send_document(
+                    EXCEL_FILE,
+                    caption=f"📊 تقرير {datetime.now(CAIRO_TZ).strftime('%Y-%m-%d')}"
+                )
+        except TelegramRejected as e:
+            log(f"❌ تليجرام رفض التقرير: {e}")
+            log("❌ التقرير مجاش - الـ run هيفشل")
+            write_delivery_summary(False, str(e))
+            raise
+
+        write_delivery_summary(True)
 
         log("\n✅ Daily Pipeline completed")
         return True

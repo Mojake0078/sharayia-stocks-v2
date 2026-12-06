@@ -62,3 +62,12 @@ jobs:
             git commit -m "chore(report): daily report $(date -u +%Y-%m-%d)"
             git push
           fi
+
+      - name: Say it in the job summary when the report did not go out
+        if: failure()
+        run: |
+          {
+            echo "## ❌ التقرير لم يصل"
+            echo ""
+            echo "الـ run فشل، فالتقرير مجاش على تليجرام. تفاصيل الخطأ في اللوج فوق."
+          } >> "$GITHUB_STEP_SUMMARY"

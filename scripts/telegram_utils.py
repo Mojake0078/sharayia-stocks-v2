@@ -4,15 +4,43 @@ Sharayia Stocks - Telegram Utilities
 """
 
 import os
+import time
 import requests
 from datetime import datetime
 from config import TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, CAIRO_TZ
 
 
+# أكواد تليجرام دي معناها رفض نهائي: التوكن غلط، أو الشات غلط، أو البوت متوقف.
+# مش هنعدي عليها بالسكات، لأن معناها إن التقرير مجاش خلاص.
+REJECT_CODES = {400, 401, 403, 404}
+
+
+class TelegramRejected(Exception):
+    """تليجرام رفض الطلب بشكل نهائي."""
+
+
+def _describe(r):
+    try:
+        j = r.json()
+        return j.get("description") or r.text[:300]
+    except Exception:
+        return r.text[:300]
+
+
+def _check(r):
+    """True لو تليجرام قبل الطلب. بترمي TelegramRejected على الرفض النهائي. False للمشاكل المؤقتة."""
+    if 200 <= r.status_code < 300:
+        return True
+    desc = _describe(r)
+    if r.status_code in REJECT_CODES:
+        raise TelegramRejected(f"HTTP {r.status_code}: {desc}")
+    print(f"⚠️ Telegram transient error {r.status_code}: {desc}", flush=True)
+    return False
+
+
 def send_message(text, parse_mode="Markdown", disable_preview=False):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("⚠️ Telegram credentials missing")
-        return False
+        raise TelegramRejected("TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID مش متظبطين")
 
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = {
@@ -21,45 +49,45 @@ def send_message(text, parse_mode="Markdown", disable_preview=False):
         "parse_mode": parse_mode,
         "disable_web_page_preview": disable_preview,
     }
-    try:
-        r = requests.post(url, data=payload, timeout=15)
-        if r.status_code == 200:
+    for attempt in (1, 2):
+        try:
+            r = requests.post(url, data=payload, timeout=15)
+        except Exception as e:
+            print(f"⚠️ Telegram network error (محاولة {attempt}): {e}", flush=True)
+            time.sleep(3)
+            continue
+        if _check(r):
             return True
-        print(f"⚠️ Telegram error {r.status_code}: {r.text[:200]}")
-        return False
-    except Exception as e:
-        print(f"❌ Telegram exception: {e}")
-        return False
+        time.sleep(3)
+    return False
 
 
 def send_document(file_path, caption=""):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("⚠️ Telegram credentials missing")
-        return False
+        raise TelegramRejected("TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID مش متظبطين")
 
     if not os.path.exists(file_path):
-        print(f"❌ File not found: {file_path}")
-        return False
+        raise TelegramRejected(f"ملف التقرير مش موجود: {file_path}")
 
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument"
-    try:
-        with open(file_path, "rb") as f:
-            files = {"document": f}
-            data = {
-                "chat_id": TELEGRAM_CHAT_ID,
-                "caption": caption[:1024],
-                "parse_mode": "Markdown",
-            }
-            r = requests.post(url, files=files, data=data, timeout=60)
-
-        if r.status_code == 200:
+    data = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "caption": caption[:1024],
+        "parse_mode": "Markdown",
+    }
+    for attempt in (1, 2):
+        try:
+            with open(file_path, "rb") as f:
+                r = requests.post(url, files={"document": f}, data=data, timeout=60)
+        except Exception as e:
+            print(f"⚠️ Send document network error (محاولة {attempt}): {e}", flush=True)
+            time.sleep(3)
+            continue
+        if _check(r):
             print(f"   📎 Sent: {os.path.basename(file_path)}")
             return True
-        print(f"⚠️ Send document error: {r.text[:200]}")
-        return False
-    except Exception as e:
-        print(f"❌ Send document exception: {e}")
-        return False
+        time.sleep(3)
+    return False
 
 
 def send_daily_report(stats):
