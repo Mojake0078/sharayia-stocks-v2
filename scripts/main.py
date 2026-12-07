@@ -142,7 +142,11 @@ async def daily_pipeline_async():
     log("=" * 60)
 
     try:
-        send_startup_message()
+        try:
+            send_startup_message()
+        except TelegramRejected as e:
+            # إشعار البدء مجاملة، مش تقرير: من غير توكن نكمل ونبني التقرير
+            log(f"⚠️ Startup message not sent: {e}")
 
         # 1) تحميل df_result
         df_result = load_df_result()
