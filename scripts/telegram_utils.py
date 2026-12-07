@@ -90,6 +90,21 @@ def send_document(file_path, caption=""):
     return False
 
 
+# الجملة اللي بتوصف المؤشرات: وصف مش توقع. لو بقت مش صحيحة لأي رقم في القسم، القسم يتشال.
+_DESCRIPTIVE = ("المؤشرات دي بتوصف مكان السهم بالنسبة لنطاقه وأسعاره المتوسطة، مش بتتوقع اتجاهه")
+
+
+def _excluded_line(stats):
+    """الرمز اللي اتستبعد لأنه مش سهم، بنقوله بدل ما الرقم يتغير بصمت."""
+    dropped = stats.get("excluded") or []
+    if not dropped:
+        return ""
+    return (
+        f"🚫 استُبعد {' ، '.join(str(d) for d in dropped)} من القائمة: مش سهم حقيقي "
+        "(مفيش له سعر ولا حجم تداول).\n"
+    )
+
+
 def _missing_line(stats):
     """سطر واضح عن الأسهم اللي مالهاش سجل أسعار، عشان محدش يفتكر التطبيق بايظ."""
     missing = stats.get("tech_missing") or []
@@ -122,7 +137,8 @@ def send_daily_report(stats):
 🏭 القطاعات: {stats.get('sectors', 0)}
 ━━━━━━━━━━━━━━━━━━━━
 📐 *المؤشرات الفنية:* محسوبة من سجل أسعار يومي حقيقي لـ *{stats.get('tech_covered', 0)}* من *{stats.get('total', 0)}* سهم
-{_missing_line(stats)}
+_{_DESCRIPTIVE}_
+{_missing_line(stats)}{_excluded_line(stats)}
 """
     return send_message(text)
 

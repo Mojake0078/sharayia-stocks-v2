@@ -69,6 +69,9 @@ def derive_prev_close(row):
 
 _HISTORY: dict[str, dict] = {}
 
+# الرموز اللي اتستبعدت لأنها مش أسهم — بنبلّغ عنها في التقرير بدل ما تختفي بصمت
+_EXCLUDED_SEEN: list[str] = []
+
 
 def refresh_history(df):
     """يحدّث سجل الأسعار اليومية لكل سهم، ويرفض أي سلسلة سعرها مش مطابق لسعرنا."""
@@ -426,6 +429,8 @@ def process_all(df_result, df_egxbot):
         EXCLUDED_SYMBOLS = set()
     if EXCLUDED_SYMBOLS:
         dropped = df_result[df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]["الرمز"].tolist()
+        _EXCLUDED_SEEN.clear()
+        _EXCLUDED_SEEN.extend(dropped)
         if dropped:
             print(f"🚫 Excluded (not a real stock): {', '.join(dropped)}")
             df_result = df_result[~df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]
@@ -561,4 +566,5 @@ def get_stats(df):
         ),
         "levels_ok": int(df["الدعم الأول"].notna().sum()) if "الدعم الأول" in df.columns else 0,
         "rr_count": int(df["R/R"].notna().sum()) if "R/R" in df.columns else 0,
+        "excluded": list(_EXCLUDED_SEEN),
     }
