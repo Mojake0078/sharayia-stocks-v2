@@ -35,9 +35,17 @@ Two different causes in one group:
 - **ORAS is not a missing symbol.** Yahoo returns 21 bars, but the last close is
   71.05 against our trusted 722.52, a 90.2% gap. `scripts/price_history.py`
   rejects it as a different instrument (`rejected_mismatch`) by design, and that
-  is the right behaviour: a 10x gap means the series is not this stock's EGP
-  price. So ORAS is a mapping problem of a different kind, and it must not be
-  "fixed" by loosening the gap guard.
+  is the right behaviour. So ORAS is a mapping problem of a different kind, and
+  it must not be "fixed" by loosening the gap guard.
+
+  The ratio, recorded as a number with no explanation attached:
+
+      722.52 / 71.05  = 10.1692
+      71.05 / 722.52  = 0.0983   (i.e. -90.17%)
+
+  Not stated as a split, a currency, or a second company. Nobody has measured
+  which it is. Whoever opens ORAS next should see 10.17 first, because 10.17 is
+  not a random number and it is the one fact that will orient them.
 
 **Open question (for Mohamed, not for the pipeline):** are these eight delisted,
 renamed, or is the symbol wrong? The answer changes the universe from 81 to
