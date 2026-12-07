@@ -142,6 +142,7 @@ def send_daily_report(stats):
 
 🟢🟢 فرص ممتازة: *{stats.get('excellent', 0)}*
 🟢 قريب من الدعم: *{stats.get('near_support', 0)}*
+🟡 قريب من الدعم لكن سيولة ضعيفة: {stats.get('weak_liquidity', 0)}
 🔴 تحذير مقاومة: {stats.get('warning', 0)}
 
 ━━━━━━━━━━━━━━━━━━━━

@@ -9,7 +9,7 @@ import os
 import pandas as pd
 import numpy as np
 from datetime import datetime
-from config import CAIRO_TZ, DATA_DIR
+from config import CAIRO_TZ, DATA_DIR, MIN_AVG_TURNOVER_EGP
 import price_history
 import indicators
 
@@ -406,10 +406,25 @@ def calc_metrics(row):
         price = row["السعر_المعتمد"]
         sup1 = row["الدعم الأول"]
         res1 = row["المقاومة الأولى"]
-        volume = row.get("حجم_التداول", 0)
+        # السيولة بالفلوس: قيمة التداول النهارده، ومتوسطها في آخر 10 جلسات.
+        # فلتر عدد الأسهم كان معناه بيتغير 6000 مرة مع سعر السهم، فاتشال.
+        today_value = row.get("قيمة_التداول")
+        avg_volume = row.get("متوسط_الحجم_10")
+        if pd.isna(today_value) and pd.notna(row.get("حجم_التداول")):
+            today_value = row.get("حجم_التداول") * price if pd.notna(price) else None
+        avg_value = avg_volume * price if pd.notna(avg_volume) and pd.notna(price) else None
+
+        if avg_value is None:
+            liquidity = "غير معروفة"
+        elif avg_value >= MIN_AVG_TURNOVER_EGP:
+            liquidity = "متاحة"
+        else:
+            liquidity = "ضعيفة"
 
         if pd.isna(price) or pd.isna(sup1) or pd.isna(res1) or price == 0:
-            return pd.Series({"% للدعم 1": None, "% للمقاومة 1": None, "R/R": None, "الإشارة": "بيانات ناقصة"})
+            return pd.Series({"% للدعم 1": None, "% للمقاومة 1": None, "R/R": None,
+                              "الإشارة": "بيانات ناقصة", "قيمة_التداول": today_value,
+                              "متوسط_قيمة_التداول_10": avg_value, "السيولة": liquidity})
 
         pct_sup1 = ((price - sup1) / price) * 100
         pct_res1 = ((res1 - price) / price) * 100
@@ -417,17 +432,26 @@ def calc_metrics(row):
         gain = res1 - price
         risk = price - sup1
         rr = gain / risk if risk > 0 else None
+        # نسبة مكافأة/مخاطرة بمقام قريب من الصفر مش رقم، هي ضجيج: سهم المسافة
+        # بينه وبين الدعم أقل من 1% بيطلع R/R 144 ويبان كأنه فرصة العمر.
+        if rr is not None and risk < 0.01 * price:
+            rr = None
 
-        # شرط الفرصة الممتازة: قرب الدعم + حجم تداول نشط (أعلى من 50 ألف سهم كحد أدنى لتجنب الأسهم الميتة)
-        if pct_sup1 <= 1:
-            if pd.notna(volume) and volume >= 50000:
-                signal = "🟢🟢 فرصة ممتازة"
-            else:
-                signal = "🟢 قريب من الدعم (سيولة ضعيفة)"
-        elif pct_sup1 <= 3:
+        # القرب من الدعم حقيقة فنية، والسيولة حقيقة تانية. بنفصلهم بدل ما نخلطهم:
+        # السهم القريب من الدعم وسيولته ضعيفة بيتقال عليه الاتنين في نفس السطر.
+        tradeable = liquidity != "ضعيفة"
+        if tradeable and pct_sup1 <= 1:
+            signal = "🟢🟢 فرصة ممتازة"
+        elif tradeable and pct_sup1 <= 3:
             signal = "🟢 قريب من الدعم"
-        elif pct_sup1 <= 5:
+        elif tradeable and pct_sup1 <= 5:
             signal = "🟡 متوسط"
+        elif pct_sup1 <= 1:
+            signal = "🟢🟢 قريب جداً من الدعم لكن سيولة ضعيفة"
+        elif pct_sup1 <= 3:
+            signal = "🟢 قريب من الدعم لكن سيولة ضعيفة"
+        elif pct_sup1 <= 5:
+            signal = "🟡 متوسط لكن سيولة ضعيفة"
         elif res1 > price and pct_res1 <= 2:
             signal = "🔴🔴 قريب جداً من المقاومة"
         elif res1 > price and pct_res1 <= 5:
@@ -439,10 +463,15 @@ def calc_metrics(row):
             "% للدعم 1": round(pct_sup1, 2),
             "% للمقاومة 1": round(pct_res1, 2),
             "R/R": round(rr, 2) if rr else None,
-            "الإشارة": signal
+            "الإشارة": signal,
+            "قيمة_التداول": today_value,
+            "متوسط_قيمة_التداول_10": avg_value,
+            "السيولة": liquidity,
         })
     except:
-        return pd.Series({"% للدعم 1": None, "% للمقاومة 1": None, "R/R": None, "الإشارة": "خطأ"})
+        return pd.Series({"% للدعم 1": None, "% للمقاومة 1": None, "R/R": None,
+                          "الإشارة": "خطأ", "قيمة_التداول": None,
+                          "متوسط_قيمة_التداول_10": None, "السيولة": "غير معروفة"})
 
 
 # ============================================================
@@ -523,8 +552,13 @@ def process_all(df_result, df_egxbot):
 
     # 5) النسب والإشارات
     df = df.drop(columns=["% للدعم 1", "% للمقاومة 1", "R/R", "الإشارة"], errors="ignore")
+    # الأعمدة اللي بترجع من calc_metrics موجودة أصلاً في df (زي قيمة_التداول
+    # الجاية من TradingView)، فبنشيل المكرر قبل الاختيار بالأسماء: الاختيار
+    # بقائمة فيها اسم مكرر بيضاعف العمود نفسه.
+    df = df.loc[:, ~df.columns.duplicated()]
     metrics = df.apply(calc_metrics, axis=1)
     df = pd.concat([df, metrics], axis=1)
+    df = df.loc[:, ~df.columns.duplicated()]
 
     # 6) حالة التحديث
     now_cairo = datetime.now(CAIRO_TZ)
@@ -549,6 +583,7 @@ def process_all(df_result, df_egxbot):
         "ATR", "وقف_الخسارة",  # الأعمدة الجديدة
         "مصدر_الدعم", "مصدر_المقاومة",
         "% للدعم 1", "% للمقاومة 1", "R/R",
+        "قيمة_التداول", "متوسط_قيمة_التداول_10", "السيولة",
         "أقرب_دعم_EGXBot", "أقرب_مقاومة_EGXBot",
         "MA_20", "MA_50", "MA_200",
         "MA_20_diff", "MA_50_diff", "MA_200_diff",
@@ -578,7 +613,8 @@ def get_stats(df):
         "good": len(df[df["عدد المصادر الخضراء"] == 4]),
         "ok": len(df[df["عدد المصادر الخضراء"] == 3]),
         "excellent": len(df[df["الإشارة"] == "🟢🟢 فرصة ممتازة"]),
-        "near_support": len(df[df["الإشارة"].str.contains("قريب من الدعم", na=False)]),
+        "near_support": len(df[df["الإشارة"].isin(["🟢🟢 فرصة ممتازة", "🟢 قريب من الدعم"])]),
+        "weak_liquidity": len(df[df["الإشارة"].astype(str).str.contains("سيولة ضعيفة", na=False)]),
         "warning": len(df[df["الإشارة"].str.contains("مقاومة", na=False)]),
         "avg_rr": round(df["R/R"].mean(), 2) if df["R/R"].notna().any() else 0,
         "sectors": df["التصنيف"].nunique(),

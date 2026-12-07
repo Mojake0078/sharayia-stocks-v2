@@ -479,6 +479,9 @@ def build_guide_sheet(excel_path):
     row(["🟠 قريب من المقاومة", "قريب من المقاومة (2-5%)", "حذر"])
     row(["🔴🔴 تحذير مقاومة", "قريب جدًا من المقاومة (≤ 2%)", "بيع"])
     row(["⚪ محايد", "لا إشارة", "لا شيء"])
+    row(["🟡 قريب من الدعم لكن سيولة ضعيفة", "قريب من الدعم، ومتوسط قيمة تداوله اليومية أقل من الحد", "الفكرة الفنية موجودة، لكن الشراء والبيع في حجم معقول صعب"])
+    blank()
+    note("حد السيولة: السهم يعتبر قابل للتداول لو متوسط قيمة التداول اليومية في آخر 10 جلسات 2,000,000 جنيه أو أكتر. الرقم ده هو العشير الأدنى في البورصة، ومعناه إن أمر بـ100 ألف جنيه يبقى 5% من يوم تداول عادي، وأي أمر أصغر يبقى 2% أو أقل. قبل كده كان الفلتر بيعد الأسهم مش الفلوس، و50 ألف سهم كانت تساوي 10,250 جنيه لأرخص سهم و65 مليون جنيه لأغلاهم.")
     blank()
 
     section("📊 مستويات الثقة")
@@ -1328,6 +1331,21 @@ def build_all_excel(df):
         df_pure = df.copy().reset_index(drop=True)
     df_pure = enrich_dataframe(df_pure)
 
+    # سكشن منفصل: قريب من الدعم لكن سيولة ضعيفة. الحقيقة الفنية والحقيقة
+    # المالية مختلفتين، وخلطهم بيضيع المعلومة. العمود المهم هنا قيمة التداول.
+    if "الإشارة" in df.columns:
+        df_weak = df[df["الإشارة"].astype(str).str.contains("سيولة ضعيفة", na=False)].copy()
+        weak_cols = [c for c in ("الرمز", "اسم السهم", "السعر_المعتمد", "الدعم الأول",
+                                 "المقاومة الأولى", "% للدعم 1", "R/R", "قيمة_التداول",
+                                 "متوسط_قيمة_التداول_10", "RSI", "حجم_التداول")
+                     if c in df_weak.columns]
+        df_weak = df_weak[weak_cols]
+        if "متوسط_قيمة_التداول_10" in df_weak.columns:
+            df_weak = df_weak.sort_values("متوسط_قيمة_التداول_10", ascending=False)
+        df_weak = df_weak.reset_index(drop=True)
+    else:
+        df_weak = df.head(0).copy()
+
     ALL_COLS = list(df_full.columns)
     df_by_sector = build_sector_sheet(df_full, ALL_COLS)
     df_by_tier = build_tier_sheet(df_full, ALL_COLS)
@@ -1335,6 +1353,7 @@ def build_all_excel(df):
     with pd.ExcelWriter(EXCEL_FILE, engine="xlsxwriter") as writer:
         df_full.to_excel(writer, sheet_name="البيانات الكاملة", index=False)
         df_opp.to_excel(writer, sheet_name="فرص الشراء", index=False)
+        df_weak.to_excel(writer, sheet_name="سيولة ضعيفة", index=False)
         df_warn.to_excel(writer, sheet_name="تحذير مقاومة", index=False)
         df_rr.to_excel(writer, sheet_name="أفضل R-R", index=False)
         df_pure.to_excel(writer, sheet_name="الأسهم النقية", index=False)

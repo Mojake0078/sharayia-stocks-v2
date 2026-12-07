@@ -41,6 +41,8 @@ COLUMNS = [
     "earnings_per_share_basic_ttm",
     "dividend_yield_recent",
     "price_earnings_ttm",
+    "Value.Traded",                  # قيمة التداول بالجنيه (سيولة بالفلوس مش بالأسهم)
+    "average_volume_10d_calc",       # متوسط حجم التداول 10 جلسات
     "description",                  # الاسم الرسمي من TradingView (أدق من السحب من الصفحة)
 ]
 
@@ -130,6 +132,8 @@ def fetch_all_tradingview(df_result):
             "الأدنى": r.get("low"),
             "إغلاق_سابق": prev_close,
             "حجم_التداول": r.get("volume"),
+            "قيمة_التداول": r.get("Value.Traded"),
+            "متوسط_الحجم_10": r.get("average_volume_10d_calc"),
             "القيمة_السوقية": r.get("market_cap_basic"),
             "مكرر_الربحية": r.get("price_earnings_ttm"),
             "ربحية_السهم": r.get("earnings_per_share_basic_ttm"),
