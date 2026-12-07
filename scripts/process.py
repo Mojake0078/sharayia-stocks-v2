@@ -419,6 +419,18 @@ def calc_metrics(row):
 # ============================================================
 
 def process_all(df_result, df_egxbot):
+    # استبعاد الصفوف اللي مش أسهم (زي FCMD)، بشرط يكون الاستبعاد ظاهر مش صامت
+    try:
+        from config import EXCLUDED_SYMBOLS
+    except Exception:
+        EXCLUDED_SYMBOLS = set()
+    if EXCLUDED_SYMBOLS:
+        dropped = df_result[df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]["الرمز"].tolist()
+        if dropped:
+            print(f"🚫 Excluded (not a real stock): {', '.join(dropped)}")
+            df_result = df_result[~df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]
+            df_egxbot = df_egxbot[~df_egxbot["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]
+
     df = df_result.merge(
         df_egxbot.drop(columns=["error"], errors="ignore"),
         on="الرمز", how="left", suffixes=("", "_e")

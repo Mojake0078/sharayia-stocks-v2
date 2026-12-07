@@ -119,7 +119,6 @@ def send_daily_report(stats):
 🔴 تحذير مقاومة: {stats.get('warning', 0)}
 
 ━━━━━━━━━━━━━━━━━━━━
-📈 متوسط R/R: {stats.get('avg_rr', 'N/A')} (محسوب على {stats.get('rr_count', 0)} سهم عندهم مستويات حقيقية)
 🏭 القطاعات: {stats.get('sectors', 0)}
 ━━━━━━━━━━━━━━━━━━━━
 📐 *المؤشرات الفنية:* محسوبة من سجل أسعار يومي حقيقي لـ *{stats.get('tech_covered', 0)}* من *{stats.get('total', 0)}* سهم
