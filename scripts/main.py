@@ -188,10 +188,11 @@ async def daily_pipeline_async():
             expected = expected.iloc[0] if len(expected) else None
             if last_bar and expected and str(last_bar) < str(expected):
                 lagging = int((df_final["تاريخ_آخر_شمعة"] < df_final["الجلسة_المتوقعة"]).sum())
+                with_series = int(df_final["تاريخ_آخر_شمعة"].notna().sum())
                 log(f"\n⚠️ Data lag: indicators are on the close of {last_bar}, "
-                    f"last session {expected} is missing from {lagging} series")
+                    f"last session {expected} is missing from {lagging} of {with_series} series")
                 try:
-                    send_price_warning(lagging, len(df_final), None, last_bar, expected)
+                    send_price_warning(lagging, with_series, None, last_bar, expected)
                 except Exception as e:
                     log(f"⚠️ Data lag warning failed: {e}")
 

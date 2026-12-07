@@ -215,7 +215,7 @@ def send_price_warning(lagging_count, total, oldest_hours=None, last_bar=None, e
 
 📅 آخر شمعة في السجل: *{last_bar}*
 📅 آخر جلسة تداول: *{expected}*
-🔴 *{lagging_count}* من *{total}* سهم سجلهم ناقص الجلسة الأخيرة
+🔴 *{lagging_count}* من *{total}* سهم عندهم سجل: الجلسة الأخيرة ناقصة
 
 🔄 التقرير شغال، بس المؤشرات محسوبة على الإغلاق اللي قبله
 """
