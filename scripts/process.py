@@ -478,6 +478,21 @@ def calc_metrics(row):
 # الدمج الشامل
 # ============================================================
 
+def assert_unique_columns(df, where="process_all"):
+    """يرفض أي إطار فيه عمود متكرر.
+
+    اختيار أعمدة بقائمة فيها اسم متكرر بيضاعف العمود بصمت: الشيت يبان سليم
+    وفيه نفس العمود أربع مرات. الفحص ده بيتشغل في كل تشغيل، مش في الاختبارات بس.
+    """
+    dupes = [c for c in df.columns[df.columns.duplicated()].tolist()]
+    if dupes:
+        raise ValueError(
+            f"أعمدة مكررة بعد {where}: {sorted(set(dupes))} — "
+            "ده بيعني اختيار أعمدة بقائمة فيها اسم مكرر"
+        )
+    return df
+
+
 def process_all(df_result, df_egxbot):
     # استبعاد الصفوف اللي مش أسهم (زي FCMD)، بشرط يكون الاستبعاد ظاهر مش صامت
     try:
@@ -594,10 +609,12 @@ def process_all(df_result, df_egxbot):
         "Fib_236", "Fib_382", "Fib_500", "Fib_618", "Fib_786",
         "الإشارة"
     ]
+    assert_unique_columns(df, "خطوة ترتيب الأعمدة")
     final_cols = [c for c in final_cols if c in df.columns]
     extra = [c for c in df.columns if c not in final_cols]
     df = df[final_cols + extra]
 
+    assert_unique_columns(df, "process_all")
     return df
 
 

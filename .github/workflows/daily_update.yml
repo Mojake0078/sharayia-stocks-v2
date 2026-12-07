@@ -33,6 +33,11 @@ jobs:
           playwright install chromium
           playwright install-deps chromium
 
+      - name: Run tests
+        run: |
+          python tests/test_indicators.py
+          python tests/test_pipeline_shape.py
+
       - name: Run Daily Pipeline
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
