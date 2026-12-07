@@ -160,9 +160,27 @@ def calc_atr_and_stoploss(row):
         atr_value = round(atr_value, 2)
         suggested_sl = price - (1.5 * atr_value)
         stop_loss = max(suggested_sl, sup1 * 0.99) if pd.notna(sup1) and sup1 and sup1 > 0 else suggested_sl
-        return pd.Series({"ATR": atr_value, "وقف_الخسارة": round(stop_loss, 2)})
+
+        # المسافة بين الوقف والدعم مكتوبة بالسنت، لأن الرقمين بيتحسبوا من
+        # حاجتين مختلفتين (الوقف من ATR، والدعم من نطاق التداول) وبيتنشروا
+        # جنب بعض. المسافة بتخلي العلاقة بينهم ظاهرة بدل ما القارئ يفترضها.
+        if pd.notna(sup1) and sup1:
+            gap = round(float(stop_loss) - float(sup1), 2)
+            gap_pct = round((float(stop_loss) - float(sup1)) / float(price) * 100, 2)
+        else:
+            gap = None
+            gap_pct = None
+
+        return pd.Series({
+            "ATR": atr_value,
+            "وقف_الخسارة": round(stop_loss, 2),
+            "المسافة_الوقف_عن_الدعم": gap,
+            "% المسافة_الوقف_عن_الدعم": gap_pct,
+        })
     except Exception:
-        return pd.Series({"ATR": None, "وقف_الخسارة": None})
+        return pd.Series({"ATR": None, "وقف_الخسارة": None,
+                          "المسافة_الوقف_عن_الدعم": None,
+                          "% المسافة_الوقف_عن_الدعم": None})
 
 
 # ============================================================
@@ -595,7 +613,8 @@ def process_all(df_result, df_egxbot):
         "مكرر_الربحية", "ربحية_السهم", "عائد_التوزيع",
         "أعلى_52أسبوع", "أدنى_52أسبوع",
         "المقاومة الأولى", "الدعم الأول",
-        "ATR", "وقف_الخسارة",  # الأعمدة الجديدة
+        "ATR", "وقف_الخسارة",
+        "المسافة_الوقف_عن_الدعم", "% المسافة_الوقف_عن_الدعم",
         "مصدر_الدعم", "مصدر_المقاومة",
         "% للدعم 1", "% للمقاومة 1", "R/R",
         "قيمة_التداول", "متوسط_قيمة_التداول_10", "السيولة",
@@ -621,6 +640,19 @@ def process_all(df_result, df_egxbot):
 # ============================================================
 # ملخص إحصائي
 # ============================================================
+
+def _biggest_stop_gap(df):
+    """أكبر فرق بين الوقف والدعم، للسطر اللي بيشرح إن الرقمين أساسهم مختلف."""
+    if "المسافة_الوقف_عن_الدعم" not in df.columns or not df["المسافة_الوقف_عن_الدعم"].notna().any():
+        return {}
+    row = df.loc[df["المسافة_الوقف_عن_الدعم"].idxmax()]
+    return {
+        "symbol": str(row.get("الرمز", "")),
+        "stop": float(row.get("وقف_الخسارة")),
+        "support": float(row.get("الدعم الأول")),
+        "gap": float(row.get("المسافة_الوقف_عن_الدعم")),
+    }
+
 
 def get_stats(df):
     return {
@@ -648,6 +680,11 @@ def get_stats(df):
             if "RSI" in df.columns else []
         ),
         "levels_ok": int(df["الدعم الأول"].notna().sum()) if "الدعم الأول" in df.columns else 0,
+        "stop_above_support": (
+            int((df["المسافة_الوقف_عن_الدعم"] > 0).sum())
+            if "المسافة_الوقف_عن_الدعم" in df.columns else 0
+        ),
+        "stop_gap_max": _biggest_stop_gap(df),
         "rr_count": int(df["R/R"].notna().sum()) if "R/R" in df.columns else 0,
         "excluded": list(_EXCLUDED_SEEN),
         "excluded_change": dict(_EXCLUDED_CHANGE),

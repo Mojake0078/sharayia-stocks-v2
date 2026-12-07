@@ -116,6 +116,20 @@ def _excluded_line(stats):
     return "\n".join(parts) + "\n"
 
 
+def _stop_gap_line(stats):
+    """الوقف والدعم أساسهم مختلف، فالمسافة بينهم بتتكتب بدل ما القارئ يفترضها."""
+    gap = stats.get("stop_gap_max") or {}
+    above = stats.get("stop_above_support") or 0
+    if not gap:
+        return ""
+    return (
+        f"⚖️ الوقف محسوب على أساس ATR، والدعم على أساس نطاق التداول: "
+        f"الوقف فوق الدعم في *{above}* سهم. أقصاهم {gap.get('symbol')}: "
+        f"وقف {float(gap.get('stop')):.2f} ودعم {float(gap.get('support')):.2f}، "
+        f"فرق {float(gap.get('gap')):.2f} جنيه.\n"
+    )
+
+
 def _missing_line(stats):
     """سطر واضح عن الأسهم اللي مالهاش سجل أسعار، عشان محدش يفتكر التطبيق بايظ."""
     missing = stats.get("tech_missing") or []
@@ -147,6 +161,7 @@ def send_daily_report(stats):
 
 ━━━━━━━━━━━━━━━━━━━━
 🏭 القطاعات: {stats.get('sectors', 0)}
+{_stop_gap_line(stats)}
 ━━━━━━━━━━━━━━━━━━━━
 📐 *المؤشرات الفنية:* محسوبة من سجل أسعار يومي حقيقي لـ *{stats.get('tech_covered', 0)}* من *{stats.get('total', 0)}* سهم
 _{_DESCRIPTIVE}_
