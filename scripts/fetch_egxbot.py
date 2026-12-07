@@ -203,6 +203,11 @@ async def fetch_all_egxbot(df_result):
         ratio = missing / total
         blocked = int(df["blocked"].fillna(False).sum()) if "blocked" in df.columns else 0
 
+        # التحقق الأمني بيتم الإبلاغ عنه دايماً، مش بس لما الأسعار تنزل تحت الحد،
+        # عشان صفحة تحقق على نص الأسهم تفضل صامتة لو النص التاني رجع سليم.
+        if blocked:
+            print(f"⚠️ EGXBot: {blocked}/{total} صفحة كانت صفحة تحقق أمني (bot check).")
+
         if ratio >= NULL_PRICE_WARN_RATIO:
             print("")
             print("!" * 70)

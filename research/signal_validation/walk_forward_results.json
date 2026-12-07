@@ -1,0 +1,135 @@
+{
+  "summary": {
+    "series": 72,
+    "days": [
+      "2021-12-06",
+      "2026-12-03"
+    ],
+    "blocks": 5,
+    "oos_sharpe_rule": 0.971,
+    "oos_sharpe_baseline": 2.995,
+    "oos_total_return_pct_rule": 9.1,
+    "oos_total_return_pct_baseline": 288.98,
+    "oos_mean_exposure_pct": 7.3,
+    "oos_return_pct_baseline_same_exposure": 21.1,
+    "oos_days": 625,
+    "trials": 240
+  },
+  "blocks": [
+    {
+      "is_window": [
+        "2021-12-06",
+        "2023-12-24"
+      ],
+      "oos_window": [
+        "2023-12-25",
+        "2024-07-08"
+      ],
+      "params": {
+        "entry": 35,
+        "exit": 60,
+        "trend": true,
+        "hold": 20
+      },
+      "is_sharpe": 2.729,
+      "oos_sharpe": 0.625,
+      "oos_trades": 84,
+      "oos_mean_trade_pct": 1.42,
+      "oos_return_pct": 2.3,
+      "baseline_return_pct": 4.51,
+      "mean_exposure_pct": 18.5
+    },
+    {
+      "is_window": [
+        "2022-06-12",
+        "2024-07-08"
+      ],
+      "oos_window": [
+        "2024-07-09",
+        "2025-01-06"
+      ],
+      "params": {
+        "entry": 20,
+        "exit": 60,
+        "trend": false,
+        "hold": 20
+      },
+      "is_sharpe": 2.104,
+      "oos_sharpe": 2.493,
+      "oos_trades": 15,
+      "oos_mean_trade_pct": 7.445,
+      "oos_return_pct": 1.58,
+      "baseline_return_pct": 39.66,
+      "mean_exposure_pct": 4.0
+    },
+    {
+      "is_window": [
+        "2022-12-13",
+        "2025-01-06"
+      ],
+      "oos_window": [
+        "2025-01-08",
+        "2025-07-21"
+      ],
+      "params": {
+        "entry": 20,
+        "exit": 60,
+        "trend": false,
+        "hold": 20
+      },
+      "is_sharpe": 2.246,
+      "oos_sharpe": 2.254,
+      "oos_trades": 16,
+      "oos_mean_trade_pct": 5.729,
+      "oos_return_pct": 1.28,
+      "baseline_return_pct": 29.39,
+      "mean_exposure_pct": 3.6
+    },
+    {
+      "is_window": [
+        "2023-06-20",
+        "2025-07-21"
+      ],
+      "oos_window": [
+        "2025-07-22",
+        "2026-01-19"
+      ],
+      "params": {
+        "entry": 30,
+        "exit": 55,
+        "trend": false,
+        "hold": 20
+      },
+      "is_sharpe": 2.61,
+      "oos_sharpe": 3.317,
+      "oos_trades": 34,
+      "oos_mean_trade_pct": 6.015,
+      "oos_return_pct": 3.12,
+      "baseline_return_pct": 44.18,
+      "mean_exposure_pct": 7.4
+    },
+    {
+      "is_window": [
+        "2023-12-25",
+        "2026-01-19"
+      ],
+      "oos_window": [
+        "2026-01-20",
+        "2026-08-02"
+      ],
+      "params": {
+        "entry": 25,
+        "exit": 50,
+        "trend": true,
+        "hold": 20
+      },
+      "is_sharpe": 2.911,
+      "oos_sharpe": 1.783,
+      "oos_trades": 6,
+      "oos_mean_trade_pct": 4.645,
+      "oos_return_pct": 0.52,
+      "baseline_return_pct": 42.86,
+      "mean_exposure_pct": 3.0
+    }
+  ]
+}

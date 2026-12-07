@@ -7,6 +7,8 @@ import pandas as pd
 import numpy as np
 from datetime import datetime
 from config import CAIRO_TZ
+import price_history
+import indicators
 
 
 # ============================================================
@@ -60,41 +62,78 @@ def derive_prev_close(row):
 # مؤشر ATR ووقف الخسارة المقترح (جديد)
 # ============================================================
 
+
+# ============================================================
+# سجل الأسعار اليومية (لحساب المؤشرات الحقيقية)
+# ============================================================
+
+_HISTORY: dict[str, dict] = {}
+
+# الرموز اللي اتستبعدت لأنها مش أسهم — بنبلّغ عنها في التقرير بدل ما تختفي بصمت
+_EXCLUDED_SEEN: list[str] = []
+
+
+def refresh_history(df):
+    """يحدّث سجل الأسعار اليومية لكل سهم، ويرفض أي سلسلة سعرها مش مطابق لسعرنا."""
+    ok = mismatch = failed = 0
+    for _, row in df.iterrows():
+        symbol = str(row.get("الرمز", "")).strip()
+        if not symbol:
+            continue
+        price = row.get("السعر_المعتمد")
+        trusted = float(price) if pd.notna(price) and price else None
+        bars, status = price_history.refresh(symbol, trusted)
+        if status == "ok":
+            ok += 1
+        elif status.startswith("rejected_mismatch"):
+            mismatch += 1
+            print(f"   ⚠️ {symbol}: {status}")
+        else:
+            failed += 1
+            print(f"   ⚠️ {symbol}: {status}")
+        if bars:
+            # الصفوف اللي فيها إغلاق وأعلى وأدنى مع بعض، عشان السلاسل تفضل متطابقة الطول
+            full = [b for b in bars if b.get("high") not in ("", None) and b.get("low") not in ("", None)]
+            _HISTORY[symbol] = {
+                "close": [float(b["close"]) for b in full],
+                "high": [float(b["high"]) for b in full],
+                "low": [float(b["low"]) for b in full],
+            }
+    print(f"   📈 History: {ok} updated, {mismatch} rejected (wrong instrument), {failed} unavailable")
+    return _HISTORY
+
+
+def _closes(symbol):
+    return (_HISTORY.get(str(symbol).strip()) or {}).get("close") or []
+
+
 def calc_atr_and_stoploss(row):
     """
-    حساب المدى الحقيقي (ATR) ووقف الخسارة بناءً على تذبذب السعر والدعم
+    ATR(14) من سجل الإغلاق الحقيقي، ووقف الخسارة = السعر - 1.5 * ATR.
+    لو مفيش سجل كفاية، القيمة تفضل فاضية بدل ما نخترع نسبة.
     """
     try:
         price = row.get("السعر_المعتمد")
-        high = row.get("الأعلى")
-        low = row.get("الأدنى")
-        prev_close = row.get("إغلاق_سابق")
+        symbol = str(row.get("الرمز", "")).strip()
         sup1 = row.get("الدعم الأول")
 
         if pd.isna(price) or price == 0:
             return pd.Series({"ATR": None, "وقف_الخسارة": None})
 
-        # لو بيانات الأعلى والأدنى مش متوفرة بشكل دقيق، نعتمد نسبة تقريبية 3% من السعر
-        if pd.isna(high) or pd.isna(low) or high <= low:
-            atr = round(price * 0.03, 2)
-        else:
-            tr1 = high - low
-            tr2 = abs(high - prev_close) if pd.notna(prev_close) else tr1
-            tr3 = abs(low - prev_close) if pd.notna(prev_close) else tr1
-            atr = round(max(tr1, tr2, tr3), 2)
+        hist = _HISTORY.get(symbol) or {}
+        closes = hist.get("close") or []
+        highs = hist.get("high") or []
+        lows = hist.get("low") or []
+        atr_value = indicators.atr(highs, lows, closes, 14) if len(closes) == len(highs) == len(lows) else None
 
-        # حساب وقف الخسارة المقترح (السعر - 1.5 * ATR) أو الاعتماد على الدعم الأول أيهما أقرب وأماناً
-        suggested_sl = price - (1.5 * atr)
-        if pd.notna(sup1) and sup1 > 0:
-            stop_loss = max(suggested_sl, sup1 * 0.99)
-        else:
-            stop_loss = suggested_sl
+        if atr_value is None:
+            return pd.Series({"ATR": None, "وقف_الخسارة": None})
 
-        return pd.Series({
-            "ATR": atr,
-            "وقف_الخسارة": round(stop_loss, 2)
-        })
-    except:
+        atr_value = round(atr_value, 2)
+        suggested_sl = price - (1.5 * atr_value)
+        stop_loss = max(suggested_sl, sup1 * 0.99) if pd.notna(sup1) and sup1 and sup1 > 0 else suggested_sl
+        return pd.Series({"ATR": atr_value, "وقف_الخسارة": round(stop_loss, 2)})
+    except Exception:
         return pd.Series({"ATR": None, "وقف_الخسارة": None})
 
 
@@ -115,26 +154,27 @@ def calc_support_resistance(row):
         sup1 = row.get("أقرب_دعم_EGXBot")
         sup_source = "EGXBot"
 
-        if pd.isna(sup1):
-            low_52w = row.get("أدنى_52أسبوع")
-            if pd.notna(low_52w) and low_52w > 0 and low_52w < price:
-                sup1 = round((price + low_52w) / 2, 2)
-                sup_source = "متوسط (السعر + أدنى 52)"
-            else:
-                sup1 = round(price * 0.95, 2)
-                sup_source = "احتياطي (5%-)"
-
         res1 = row.get("أقرب_مقاومة_EGXBot")
         res_source = "EGXBot"
 
+        # لو المصدر الخارجي مش راجع مستوى، نستخدم نطاق التداول الفعلي من السجل.
+        # مفيش نسبة ثابتة زي -5% أو +5%، ومفيش اختراع: لو مفيش سجل يبقى فاضي.
+        if pd.isna(sup1) or pd.isna(res1):
+            hist = _HISTORY.get(str(row.get("الرمز", "")).strip()) or {}
+            s_lo, s_hi = indicators.swing_levels(
+                hist.get("high") or [], hist.get("low") or [], float(price)
+            )
+            if pd.isna(sup1) and s_lo is not None:
+                sup1 = s_lo
+                sup_source = "نطاق التداول (20 جلسة)"
+            if pd.isna(res1) and s_hi is not None:
+                res1 = s_hi
+                res_source = "نطاق التداول (20 جلسة)"
+
+        if pd.isna(sup1):
+            sup_source = "بيانات غير كافية"
         if pd.isna(res1):
-            high_52w = row.get("أعلى_52أسبوع")
-            if pd.notna(high_52w) and high_52w > price:
-                res1 = round((price + high_52w) / 2, 2)
-                res_source = "متوسط (السعر + أعلى 52)"
-            else:
-                res1 = round(price * 1.05, 2)
-                res_source = "احتياطي (+5%)"
+            res_source = "بيانات غير كافية"
 
         return pd.Series({
             "الدعم الأول": sup1,
@@ -154,46 +194,29 @@ def calc_support_resistance(row):
 # ============================================================
 
 def calc_rsi(row):
+    """RSI الحقيقي (Wilder 14) من سجل الإغلاق. مفيش سجل = مفيش قيمة."""
     try:
-        change = row.get("% التغير_EGXBot", 0)
-        price = row.get("السعر_المعتمد")
-        high_52 = row.get("أعلى_52أسبوع")
-        low_52 = row.get("أدنى_52أسبوع")
+        symbol = str(row.get("الرمز", "")).strip()
+        closes = _closes(symbol)
+        value = indicators.rsi_wilder(closes, 14)
+        if value is None:
+            return pd.Series({"RSI": None, "RSI_حالة": "❓ بيانات غير كافية", "RSI_لون": "⚪"})
 
-        if pd.isna(price) or price == 0:
-            return pd.Series({
-                "RSI": None,
-                "RSI_حالة": "❓ غير معروف",
-                "RSI_لون": "⚪",
-            })
-
-        if pd.notna(high_52) and pd.notna(low_52) and high_52 > low_52:
-            position = ((price - low_52) / (high_52 - low_52)) * 100
-        else:
-            position = 50
-
-        change_component = float(change) * 1.5 if pd.notna(change) else 0
-        rsi = position * 0.7 + 30 + change_component
-        rsi = max(0, min(100, rsi))
-
-        if rsi >= 70:
+        value = round(value, 1)
+        if value >= 70:
             status, color = "🔴 تشبع شرائي", "🔴"
-        elif rsi >= 60:
+        elif value >= 60:
             status, color = "🟢 قوي", "🟢"
-        elif rsi >= 40:
+        elif value >= 40:
             status, color = "🟡 محايد", "🟡"
-        elif rsi >= 30:
+        elif value >= 30:
             status, color = "🟢 ضعيف", "🟢"
         else:
             status, color = "🟢 تشبع بيعي", "🟢"
 
-        return pd.Series({
-            "RSI": round(rsi, 1),
-            "RSI_حالة": status,
-            "RSI_لون": color,
-        })
-    except:
-        return pd.Series({"RSI": None, "RSI_حالة": "❓ غير معروف", "RSI_لون": "⚪"})
+        return pd.Series({"RSI": value, "RSI_حالة": status, "RSI_لون": color})
+    except Exception:
+        return pd.Series({"RSI": None, "RSI_حالة": "❓ بيانات غير كافية", "RSI_لون": "⚪"})
 
 
 # ============================================================
@@ -201,24 +224,16 @@ def calc_rsi(row):
 # ============================================================
 
 def calc_macd(row):
+    """MACD الحقيقي (12/26/9) من سجل الإغلاق."""
     try:
-        price = row.get("السعر_المعتمد")
-        change = row.get("% التغير_EGXBot", 0)
-        ma_20 = row.get("أقرب_دعم_EGXBot")
-        ma_50 = row.get("أقرب_مقاومة_EGXBot")
+        symbol = str(row.get("الرمز", "")).strip()
+        closes = _closes(symbol)
+        result = indicators.macd(closes, 12, 26, 9)
+        if result is None:
+            return pd.Series({"MACD": None, "MACD_Signal": None, "MACD_Histogram": None,
+                              "MACD_حالة": "❓ بيانات غير كافية"})
 
-        if pd.isna(price) or price == 0:
-            return pd.Series({"MACD": None, "MACD_Signal": None, "MACD_Histogram": None, "MACD_حالة": "❓ غير معروف"})
-
-        if pd.notna(ma_20) and pd.notna(ma_50):
-            macd_val = ma_20 - ma_50
-            signal_val = macd_val * 0.9
-        else:
-            macd_val = (change or 0) * 0.01 * price if price else 0
-            signal_val = macd_val * 0.85
-
-        histogram = macd_val - signal_val
-
+        macd_val, signal_val, histogram = result
         if macd_val > signal_val and histogram > 0:
             status = "🟢 تقاطع صاعد قوي" if histogram > abs(signal_val) * 0.1 else "🟢 صاعد"
         elif macd_val < signal_val and histogram < 0:
@@ -232,8 +247,9 @@ def calc_macd(row):
             "MACD_Histogram": round(histogram, 4),
             "MACD_حالة": status,
         })
-    except:
-        return pd.Series({"MACD": None, "MACD_Signal": None, "MACD_Histogram": None, "MACD_حالة": "❓ غير معروف"})
+    except Exception:
+        return pd.Series({"MACD": None, "MACD_Signal": None, "MACD_Histogram": None,
+                          "MACD_حالة": "❓ بيانات غير كافية"})
 
 
 # ============================================================
@@ -241,56 +257,38 @@ def calc_macd(row):
 # ============================================================
 
 def calc_moving_averages(row):
+    """متوسطات حقيقية من سجل الإغلاق، والاتجاه من ترتيبها."""
     try:
-        price = row["السعر_المعتمد"]
-        change = row.get("% التغير_EGXBot", 0)
-        high_52 = row.get("أعلى_52أسبوع")
-        low_52 = row.get("أدنى_52أسبوع")
+        symbol = str(row.get("الرمز", "")).strip()
+        price = row.get("السعر_المعتمد")
+        closes = _closes(symbol)
 
-        if pd.isna(price) or price == 0:
+        if pd.isna(price) or price == 0 or len(closes) < 20:
             return pd.Series({
                 "MA_20": None, "MA_50": None, "MA_200": None,
                 "MA_20_diff": None, "MA_50_diff": None, "MA_200_diff": None,
-                "الاتجاه": "❓ غير معروف",
+                "الاتجاه": "❓ بيانات غير كافية",
             })
 
-        ma_20 = round(price * (1 - (change or 0) * 0.02), 3) if change else price
-        ma_50 = round(price * 0.93, 3)
-        ma_200 = (high_52 + low_52) / 2 if pd.notna(high_52) and pd.notna(low_52) else price * 0.85
+        trend, ma20, ma50, ma200 = indicators.trend_label(closes)
 
-        ma_20_diff = ((price - ma_20) / ma_20 * 100) if ma_20 > 0 else None
-        ma_50_diff = ((price - ma_50) / ma_50 * 100) if ma_50 > 0 else None
-        ma_200_diff = ((price - ma_200) / ma_200 * 100) if ma_200 > 0 else None
-
-        above = sum([
-            1 if ma_20_diff and ma_20_diff > 0 else 0,
-            1 if ma_50_diff and ma_50_diff > 0 else 0,
-            1 if ma_200_diff and ma_200_diff > 0 else 0,
-        ])
-
-        if above == 3:
-            trend = "🟢🟢 صاعد قوي"
-        elif above == 2:
-            trend = "🟢 صاعد"
-        elif above == 1:
-            trend = "🟡 متذبذب"
-        else:
-            trend = "🔴 هابط"
+        def diff(ma):
+            return round((price - ma) / ma * 100, 2) if ma else None
 
         return pd.Series({
-            "MA_20": ma_20,
-            "MA_50": ma_50,
-            "MA_200": ma_200,
-            "MA_20_diff": round(ma_20_diff, 2) if ma_20_diff else None,
-            "MA_50_diff": round(ma_50_diff, 2) if ma_50_diff else None,
-            "MA_200_diff": round(ma_200_diff, 2) if ma_200_diff else None,
+            "MA_20": round(ma20, 3) if ma20 else None,
+            "MA_50": round(ma50, 3) if ma50 else None,
+            "MA_200": round(ma200, 3) if ma200 else None,
+            "MA_20_diff": diff(ma20),
+            "MA_50_diff": diff(ma50),
+            "MA_200_diff": diff(ma200),
             "الاتجاه": trend,
         })
-    except:
+    except Exception:
         return pd.Series({
             "MA_20": None, "MA_50": None, "MA_200": None,
             "MA_20_diff": None, "MA_50_diff": None, "MA_200_diff": None,
-            "الاتجاه": "خطأ",
+            "الاتجاه": "❓ بيانات غير كافية",
         })
 
 
@@ -299,20 +297,27 @@ def calc_moving_averages(row):
 # ============================================================
 
 def calc_stochastic(row):
+    """Stochastic %K حقيقي (14 فترة) من سجل الأسعار."""
     try:
-        price = row["السعر_المعتمد"]
-        high_52 = row.get("أعلى_52أسبوع")
-        low_52 = row.get("أدنى_52أسبوع")
+        symbol = str(row.get("الرمز", "")).strip()
+        hist = _HISTORY.get(symbol) or {}
+        closes = hist.get("close") or []
+        highs = hist.get("high") or []
+        lows = hist.get("low") or []
 
-        if pd.isna(price) or pd.isna(high_52) or pd.isna(low_52) or high_52 <= low_52:
-            return pd.Series({"Stochastic": None, "Stochastic_حالة": "❓ غير معروف"})
+        if len(closes) < 14 or len(highs) < 14 or len(lows) < 14:
+            return pd.Series({"Stochastic": None, "Stochastic_حالة": "❓ بيانات غير كافية"})
 
-        stoch = ((price - low_52) / (high_52 - low_52)) * 100
+        hh = max(highs[-14:])
+        ll = min(lows[-14:])
+        if hh <= ll:
+            return pd.Series({"Stochastic": None, "Stochastic_حالة": "❓ بيانات غير كافية"})
+
+        stoch = (closes[-1] - ll) / (hh - ll) * 100
         status = "🔴 تشبع شرائي" if stoch >= 80 else ("🟢 تشبع بيعي" if stoch <= 20 else "🟡 محايد")
-
         return pd.Series({"Stochastic": round(stoch, 1), "Stochastic_حالة": status})
-    except:
-        return pd.Series({"Stochastic": None, "Stochastic_حالة": "خطأ"})
+    except Exception:
+        return pd.Series({"Stochastic": None, "Stochastic_حالة": "❓ بيانات غير كافية"})
 
 
 # ============================================================
@@ -325,6 +330,12 @@ def calc_fibonacci(row):
         low_52 = row.get("أدنى_52أسبوع")
 
         if pd.isna(high_52) or pd.isna(low_52) or high_52 <= low_52:
+            hist = _HISTORY.get(str(row.get("الرمز", "")).strip()) or {}
+            high_52, low_52 = indicators.range_high_low(
+                hist.get("high") or [], hist.get("low") or []
+            )
+
+        if high_52 is None or low_52 is None or pd.isna(high_52) or pd.isna(low_52) or high_52 <= low_52:
             return pd.Series({"Fib_236": None, "Fib_382": None, "Fib_500": None, "Fib_618": None, "Fib_786": None})
 
         diff = high_52 - low_52
@@ -411,11 +422,33 @@ def calc_metrics(row):
 # ============================================================
 
 def process_all(df_result, df_egxbot):
+    # استبعاد الصفوف اللي مش أسهم (زي FCMD)، بشرط يكون الاستبعاد ظاهر مش صامت
+    try:
+        from config import EXCLUDED_SYMBOLS
+    except Exception:
+        EXCLUDED_SYMBOLS = set()
+    if EXCLUDED_SYMBOLS:
+        dropped = df_result[df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]["الرمز"].tolist()
+        _EXCLUDED_SEEN.clear()
+        _EXCLUDED_SEEN.extend(dropped)
+        if dropped:
+            print(f"🚫 Excluded (not a real stock): {', '.join(dropped)}")
+            df_result = df_result[~df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]
+            df_egxbot = df_egxbot[~df_egxbot["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]
+
     df = df_result.merge(
         df_egxbot.drop(columns=["error"], errors="ignore"),
         on="الرمز", how="left", suffixes=("", "_e")
     )
     df = df.loc[:, ~df.columns.duplicated()]
+
+    # 0.0) تصحيح الأسماء: سحب الاسم من الصفحة بيلتقط أحياناً اسم مؤشر
+    #      (زي "مؤشر الشريعة EGX33") بدل اسم السهم. اسم TradingView الرسمي هو المرجع.
+    if "الاسم_الرسمي" in df.columns:
+        names = df["اسم السهم"].astype(str)
+        broken = names.str.contains("مؤشر", na=False) | names.eq("غير معروف") | names.eq("nan")
+        fixable = broken & df["الاسم_الرسمي"].notna()
+        df.loc[fixable, "اسم السهم"] = df.loc[fixable, "الاسم_الرسمي"]
 
     # 0) الإغلاق السابق من تغير EGXBot
     df["إغلاق_سابق"] = df.apply(derive_prev_close, axis=1)
@@ -423,6 +456,10 @@ def process_all(df_result, df_egxbot):
     # 1) السعر المعتمد
     price_series = df.apply(pick_price, axis=1)
     df = pd.concat([df, price_series], axis=1)
+
+    # 1.5) سجل الأسعار اليومية (المؤشرات بتتحسب منه)
+    print("   📈 Refreshing daily price history...")
+    refresh_history(df)
 
     # 2) الدعم والمقاومة
     sr_series = df.apply(calc_support_resistance, axis=1)
@@ -518,7 +555,16 @@ def get_stats(df):
         "rsi_overbought": len(df[df["RSI"] >= 70]) if "RSI" in df.columns else 0,
         "rsi_oversold": len(df[df["RSI"] <= 30]) if "RSI" in df.columns else 0,
         "macd_bullish": len(df[df["MACD_حالة"].str.contains("صاعد", na=False)]) if "MACD_حالة" in df.columns else 0,
-        "macd_bearish": len(df[df["MACD_حالة"].str.contains("هابط", na=False)]) if "MACD_حالة`" in df.columns else 0,
+        "macd_bearish": len(df[df["MACD_حالة"].str.contains("هابط", na=False)]) if "MACD_حالة" in df.columns else 0,
         "uptrend": len(df[df["الاتجاه"].str.contains("صاعد", na=False)]) if "الاتجاه" in df.columns else 0,
         "downtrend": len(df[df["الاتجاه"].str.contains("هابط", na=False)]) if "الاتجاه" in df.columns else 0,
+        # تغطية المؤشرات: كام سهم عنده سجل أسعار حقيقي، وكام واحد فاضي بالقصد
+        "tech_covered": int(df["RSI"].notna().sum()) if "RSI" in df.columns else 0,
+        "tech_missing": (
+            df.loc[df["RSI"].isna(), "الرمز"].astype(str).tolist()
+            if "RSI" in df.columns else []
+        ),
+        "levels_ok": int(df["الدعم الأول"].notna().sum()) if "الدعم الأول" in df.columns else 0,
+        "rr_count": int(df["R/R"].notna().sum()) if "R/R" in df.columns else 0,
+        "excluded": list(_EXCLUDED_SEEN),
     }
