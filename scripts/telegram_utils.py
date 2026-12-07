@@ -124,7 +124,7 @@ def _close_date_line(stats):
         return ""
     line = f"📅 محسوبة على إغلاق *{last}*"
     if expected and last < expected:
-        line += f" — وجلسة *{expected}* لسه مش في السجل (المصدر بيتأخر)"
+        line += f" — وجلسة *{expected}* مش في السجل"
     return line + "\n"
 
 
@@ -217,8 +217,7 @@ def send_price_warning(lagging_count, total, oldest_hours=None, last_bar=None, e
 📅 آخر جلسة تداول: *{expected}*
 🔴 *{lagging_count}* من *{total}* سهم سجلهم ناقص الجلسة الأخيرة
 
-💡 *السبب:* مصدر الأسعار التاريخية لسه محدّثش الجلسة
-🔄 *الحل:* التقرير شغال، بس المؤشرات على الإغلاق اللي قبله
+🔄 التقرير شغال، بس المؤشرات محسوبة على الإغلاق اللي قبله
 """
     else:
         text = f"""⚠️ *تحذير: أسعار قديمة*
