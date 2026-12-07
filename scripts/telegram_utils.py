@@ -95,14 +95,25 @@ _DESCRIPTIVE = ("المؤشرات دي بتوصف مكان السهم بالنس
 
 
 def _excluded_line(stats):
-    """الرمز اللي اتستبعد لأنه مش سهم، بنقوله بدل ما الرقم يتغير بصمت."""
-    dropped = stats.get("excluded") or []
-    if not dropped:
+    """الرمز اللي اتستبعد لأنه مش سهم: بنقوله وقت ما يتغير بس.
+
+    سطر متكرر كل يوم بيتحول لضجيج الناس تتعلم تتخطاه، فاليوم اللي يهم فيه
+    مش هيتقري. التغيير بس هو اللي بيظهر في التقرير، والباقي في اللوج.
+    """
+    change = stats.get("excluded_change") or {}
+    added = change.get("added") or []
+    removed = change.get("removed") or []
+    if not added and not removed:
         return ""
-    return (
-        f"🚫 استُبعد {' ، '.join(str(d) for d in dropped)} من القائمة: مش سهم حقيقي "
-        "(مفيش له سعر ولا حجم تداول).\n"
-    )
+    parts = []
+    if added:
+        parts.append(
+            f"🚫 استُبعد {' ، '.join(str(d) for d in added)} من القائمة: مش سهم حقيقي "
+            "(مفيش له سعر ولا حجم تداول)."
+        )
+    if removed:
+        parts.append(f"↩️ رجع {' ، '.join(str(d) for d in removed)} للقائمة.")
+    return "\n".join(parts) + "\n"
 
 
 def _missing_line(stats):

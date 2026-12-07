@@ -3,10 +3,13 @@ Sharayia Stocks - Processing
 الدمج + الحسابات + الإشارات + المؤشرات الفنية + ATR ووقف الخسارة
 """
 
+import json
+import os
+
 import pandas as pd
 import numpy as np
 from datetime import datetime
-from config import CAIRO_TZ
+from config import CAIRO_TZ, DATA_DIR
 import price_history
 import indicators
 
@@ -69,8 +72,33 @@ def derive_prev_close(row):
 
 _HISTORY: dict[str, dict] = {}
 
-# الرموز اللي اتستبعدت لأنها مش أسهم — بنبلّغ عنها في التقرير بدل ما تختفي بصمت
+# الرموز اللي اتستبعدت لأنها مش أسهم. بنبلّغ عنها في التقرير وقت التغيير بس،
+# عشان التقرير اليومي ميتحولش لسطر متكرر الناس تتعلم تتخطاه.
 _EXCLUDED_SEEN: list[str] = []
+_EXCLUDED_STATE = os.path.join(DATA_DIR, "excluded_state.json")
+_EXCLUDED_CHANGE: dict = {"added": [], "removed": []}
+
+
+def _record_exclusions(dropped):
+    """يقارن المستبعد النهارده باللي كان مستبعد قبل كده، ويرجع اللي اتغير بس."""
+    current = sorted({str(d) for d in dropped})
+    try:
+        with open(_EXCLUDED_STATE, encoding="utf-8") as fh:
+            previous = sorted({str(d) for d in json.load(fh).get("excluded", [])})
+    except Exception:
+        previous = []
+
+    added = [d for d in current if d not in previous]
+    removed = [d for d in previous if d not in current]
+
+    if current != previous:
+        try:
+            with open(_EXCLUDED_STATE, "w", encoding="utf-8") as fh:
+                json.dump({"excluded": current}, fh, ensure_ascii=False, indent=2)
+        except Exception as exc:
+            print(f"⚠️ تعذر حفظ حالة الاستبعاد: {exc}")
+
+    return {"added": added, "removed": removed}
 
 
 def refresh_history(df):
@@ -431,6 +459,8 @@ def process_all(df_result, df_egxbot):
         dropped = df_result[df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]["الرمز"].tolist()
         _EXCLUDED_SEEN.clear()
         _EXCLUDED_SEEN.extend(dropped)
+        _EXCLUDED_CHANGE.clear()
+        _EXCLUDED_CHANGE.update(_record_exclusions(dropped))
         if dropped:
             print(f"🚫 Excluded (not a real stock): {', '.join(dropped)}")
             df_result = df_result[~df_result["الرمز"].astype(str).isin(EXCLUDED_SYMBOLS)]
@@ -567,4 +597,5 @@ def get_stats(df):
         "levels_ok": int(df["الدعم الأول"].notna().sum()) if "الدعم الأول" in df.columns else 0,
         "rr_count": int(df["R/R"].notna().sum()) if "R/R" in df.columns else 0,
         "excluded": list(_EXCLUDED_SEEN),
+        "excluded_change": dict(_EXCLUDED_CHANGE),
     }

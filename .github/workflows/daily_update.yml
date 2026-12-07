@@ -55,7 +55,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f reports data/bot_data.json data/df_final_complete.csv data/history 2>/dev/null || true
+          git add -f reports data/bot_data.json data/df_final_complete.csv data/history data/excluded_state.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "Nothing new to commit"
           else
