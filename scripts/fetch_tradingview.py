@@ -41,6 +41,7 @@ COLUMNS = [
     "earnings_per_share_basic_ttm",
     "dividend_yield_recent",
     "price_earnings_ttm",
+    "description",                  # الاسم الرسمي من TradingView (أدق من السحب من الصفحة)
 ]
 
 # آخر وقت تداول في البورصة المصرية (بتوقيت القاهرة)
@@ -119,6 +120,7 @@ def fetch_all_tradingview(df_result):
 
         all_results.append({
             "الرمز": code,
+            "الاسم_الرسمي": r.get("description"),
             "السعر_EGXBot": price,
             "% التغير_EGXBot": r.get("change"),
             "آخر_تحديث_EGXBot": stamp if price is not None else None,

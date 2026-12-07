@@ -84,3 +84,35 @@ def trend_label(closes: list[float]) -> tuple[str, float | None, float | None, f
     if ma20 < ma50 < ma200:
         return "🔴 هابط", ma20, ma50, ma200
     return "🟡 متذبذب", ma20, ma50, ma200
+
+
+def swing_levels(highs: list[float], lows: list[float], price: float,
+                 bars: int = 20, wider: int = 60) -> tuple[float | None, float | None]:
+    """Support and resistance as the recent traded range, not a fixed percentage.
+
+    Support is the lowest low of the last `bars` sessions and resistance the
+    highest high, which is what a chart trader means by the level. If the narrow
+    window does not bracket the price (a breakout), the wider window is used.
+    Returns (None, None) when there is no series, so the caller can leave the
+    field blank instead of inventing a number.
+    """
+    if not highs or not lows or len(highs) != len(lows):
+        return None, None
+    for window in (bars, wider):
+        if len(highs) < window:
+            continue
+        lo = min(lows[-window:])
+        hi = max(highs[-window:])
+        if lo < price <= hi and hi > lo:
+            return round(lo, 2), round(hi, 2)
+    if len(highs) < bars:
+        return None, None
+    return round(min(lows[-bars:]), 2), round(max(highs[-bars:]), 2)
+
+
+def range_high_low(highs: list[float], lows: list[float], bars: int = 252):
+    """52-week high and low from the stored series."""
+    if not highs or not lows or len(highs) != len(lows) or len(highs) < 20:
+        return None, None
+    window = min(bars, len(highs))
+    return max(highs[-window:]), min(lows[-window:])

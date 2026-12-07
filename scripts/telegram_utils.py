@@ -90,6 +90,18 @@ def send_document(file_path, caption=""):
     return False
 
 
+def _missing_line(stats):
+    """سطر واضح عن الأسهم اللي مالهاش سجل أسعار، عشان محدش يفتكر التطبيق بايظ."""
+    missing = stats.get("tech_missing") or []
+    if not missing:
+        return ""
+    names = " ، ".join(str(m) for m in missing)
+    return (
+        f"⚪️ *{len(missing)}* أسهم بدون سجل أسعار تاريخي، فأعمدتهم الفنية فاضية بالقصد: {names}\n"
+        "   (المصدر مش بيوفر تاريخ ليهم، مش خطأ في التطبيق)"
+    )
+
+
 def send_daily_report(stats):
     today = datetime.now(CAIRO_TZ).strftime("%Y-%m-%d (%A)")
     text = f"""📊 *تقرير Sharayia Stocks*
@@ -107,9 +119,11 @@ def send_daily_report(stats):
 🔴 تحذير مقاومة: {stats.get('warning', 0)}
 
 ━━━━━━━━━━━━━━━━━━━━
-📈 متوسط R/R: {stats.get('avg_rr', 'N/A')}
+📈 متوسط R/R: {stats.get('avg_rr', 'N/A')} (محسوب على {stats.get('rr_count', 0)} سهم عندهم مستويات حقيقية)
 🏭 القطاعات: {stats.get('sectors', 0)}
 ━━━━━━━━━━━━━━━━━━━━
+📐 *المؤشرات الفنية:* محسوبة من سجل أسعار يومي حقيقي لـ *{stats.get('tech_covered', 0)}* من *{stats.get('total', 0)}* سهم
+{_missing_line(stats)}
 """
     return send_message(text)
 

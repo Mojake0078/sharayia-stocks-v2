@@ -151,26 +151,27 @@ def calc_support_resistance(row):
         sup1 = row.get("أقرب_دعم_EGXBot")
         sup_source = "EGXBot"
 
-        if pd.isna(sup1):
-            low_52w = row.get("أدنى_52أسبوع")
-            if pd.notna(low_52w) and low_52w > 0 and low_52w < price:
-                sup1 = round((price + low_52w) / 2, 2)
-                sup_source = "متوسط (السعر + أدنى 52)"
-            else:
-                sup1 = round(price * 0.95, 2)
-                sup_source = "احتياطي (5%-)"
-
         res1 = row.get("أقرب_مقاومة_EGXBot")
         res_source = "EGXBot"
 
+        # لو المصدر الخارجي مش راجع مستوى، نستخدم نطاق التداول الفعلي من السجل.
+        # مفيش نسبة ثابتة زي -5% أو +5%، ومفيش اختراع: لو مفيش سجل يبقى فاضي.
+        if pd.isna(sup1) or pd.isna(res1):
+            hist = _HISTORY.get(str(row.get("الرمز", "")).strip()) or {}
+            s_lo, s_hi = indicators.swing_levels(
+                hist.get("high") or [], hist.get("low") or [], float(price)
+            )
+            if pd.isna(sup1) and s_lo is not None:
+                sup1 = s_lo
+                sup_source = "نطاق التداول (20 جلسة)"
+            if pd.isna(res1) and s_hi is not None:
+                res1 = s_hi
+                res_source = "نطاق التداول (20 جلسة)"
+
+        if pd.isna(sup1):
+            sup_source = "بيانات غير كافية"
         if pd.isna(res1):
-            high_52w = row.get("أعلى_52أسبوع")
-            if pd.notna(high_52w) and high_52w > price:
-                res1 = round((price + high_52w) / 2, 2)
-                res_source = "متوسط (السعر + أعلى 52)"
-            else:
-                res1 = round(price * 1.05, 2)
-                res_source = "احتياطي (+5%)"
+            res_source = "بيانات غير كافية"
 
         return pd.Series({
             "الدعم الأول": sup1,
@@ -326,6 +327,12 @@ def calc_fibonacci(row):
         low_52 = row.get("أدنى_52أسبوع")
 
         if pd.isna(high_52) or pd.isna(low_52) or high_52 <= low_52:
+            hist = _HISTORY.get(str(row.get("الرمز", "")).strip()) or {}
+            high_52, low_52 = indicators.range_high_low(
+                hist.get("high") or [], hist.get("low") or []
+            )
+
+        if high_52 is None or low_52 is None or pd.isna(high_52) or pd.isna(low_52) or high_52 <= low_52:
             return pd.Series({"Fib_236": None, "Fib_382": None, "Fib_500": None, "Fib_618": None, "Fib_786": None})
 
         diff = high_52 - low_52
@@ -417,6 +424,14 @@ def process_all(df_result, df_egxbot):
         on="الرمز", how="left", suffixes=("", "_e")
     )
     df = df.loc[:, ~df.columns.duplicated()]
+
+    # 0.0) تصحيح الأسماء: سحب الاسم من الصفحة بيلتقط أحياناً اسم مؤشر
+    #      (زي "مؤشر الشريعة EGX33") بدل اسم السهم. اسم TradingView الرسمي هو المرجع.
+    if "الاسم_الرسمي" in df.columns:
+        names = df["اسم السهم"].astype(str)
+        broken = names.str.contains("مؤشر", na=False) | names.eq("غير معروف") | names.eq("nan")
+        fixable = broken & df["الاسم_الرسمي"].notna()
+        df.loc[fixable, "اسم السهم"] = df.loc[fixable, "الاسم_الرسمي"]
 
     # 0) الإغلاق السابق من تغير EGXBot
     df["إغلاق_سابق"] = df.apply(derive_prev_close, axis=1)
@@ -523,7 +538,15 @@ def get_stats(df):
         "rsi_overbought": len(df[df["RSI"] >= 70]) if "RSI" in df.columns else 0,
         "rsi_oversold": len(df[df["RSI"] <= 30]) if "RSI" in df.columns else 0,
         "macd_bullish": len(df[df["MACD_حالة"].str.contains("صاعد", na=False)]) if "MACD_حالة" in df.columns else 0,
-        "macd_bearish": len(df[df["MACD_حالة"].str.contains("هابط", na=False)]) if "MACD_حالة`" in df.columns else 0,
+        "macd_bearish": len(df[df["MACD_حالة"].str.contains("هابط", na=False)]) if "MACD_حالة" in df.columns else 0,
         "uptrend": len(df[df["الاتجاه"].str.contains("صاعد", na=False)]) if "الاتجاه" in df.columns else 0,
         "downtrend": len(df[df["الاتجاه"].str.contains("هابط", na=False)]) if "الاتجاه" in df.columns else 0,
+        # تغطية المؤشرات: كام سهم عنده سجل أسعار حقيقي، وكام واحد فاضي بالقصد
+        "tech_covered": int(df["RSI"].notna().sum()) if "RSI" in df.columns else 0,
+        "tech_missing": (
+            df.loc[df["RSI"].isna(), "الرمز"].astype(str).tolist()
+            if "RSI" in df.columns else []
+        ),
+        "levels_ok": int(df["الدعم الأول"].notna().sum()) if "الدعم الأول" in df.columns else 0,
+        "rr_count": int(df["R/R"].notna().sum()) if "R/R" in df.columns else 0,
     }
