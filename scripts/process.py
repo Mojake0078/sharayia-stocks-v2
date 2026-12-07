@@ -8,7 +8,7 @@ import os
 
 import pandas as pd
 import numpy as np
-from datetime import datetime
+from datetime import datetime, timedelta
 from config import CAIRO_TZ, DATA_DIR, MIN_AVG_TURNOVER_EGP
 import price_history
 import indicators
@@ -126,9 +126,35 @@ def refresh_history(df):
                 "close": [float(b["close"]) for b in full],
                 "high": [float(b["high"]) for b in full],
                 "low": [float(b["low"]) for b in full],
+                # تاريخ آخر شمعة فعلية في السجل — ده اللي بيقيس تأخر البيانات،
+                # مش وقت سحبنا للسعر
+                "last_bar": (full[-1].get("date", "")[:10] if full else None),
             }
     print(f"   📈 History: {ok} updated, {mismatch} rejected (wrong instrument), {failed} unavailable")
     return _HISTORY
+
+
+# البورصة المصرية بتشتغل من الأحد للخميس، والإغلاق 14:30.
+_TRADING_WEEKDAYS = (6, 0, 1, 2, 3)   # Sunday..Thursday (datetime.weekday: Mon=0)
+
+
+def expected_last_session(now_cairo):
+    """آخر جلسة تداول المفروض تكون خلصت، من غير أي مصدر خارجي.
+
+    البورصة بتشتغل أحد-خميس والإغلاق 14:30. أي يوم قبل النهارده خلص، والنهارده
+    خلص بس لو إحنا بعد 14:30. الأعياد مش معروفة هنا، فالتقرير بيقول التاريخ
+    اللي المؤشرات محسوبة عليه بدل ما يصرخ: الجملة صحيحة في كل الحالات،
+    والتحذير بيزيد بس لما الفرق يبقى جلسة أو أكتر.
+    """
+    today = now_cairo.date()
+    after_close = (now_cairo.hour, now_cairo.minute) >= (14, 30)
+    for back in range(10):
+        day = today - timedelta(days=back)
+        if day.weekday() not in _TRADING_WEEKDAYS:
+            continue
+        if back > 0 or after_close:
+            return day.strftime("%Y-%m-%d")
+    return None
 
 
 def _closes(symbol):
@@ -400,6 +426,12 @@ def calc_fibonacci(row):
 # حالة التحديث
 # ============================================================
 
+def calc_last_bar(row):
+    """تاريخ آخر شمعة في سجل السهم، عشان القارئ يعرف المؤشرات على أنهي إغلاق."""
+    hist = _HISTORY.get(str(row.get("الرمز", "")).strip()) or {}
+    return pd.Series({"تاريخ_آخر_شمعة": hist.get("last_bar")})
+
+
 def calc_update_status(row, now_cairo):
     update_str = row.get("آخر_تحديث_EGXBot")
     if pd.isna(update_str) or not update_str:
@@ -599,6 +631,11 @@ def process_all(df_result, df_egxbot):
     update_status = df.apply(lambda r: calc_update_status(r, now_cairo), axis=1)
     df = pd.concat([df, update_status], axis=1)
 
+    # تاريخ آخر شمعة لكل سهم، والجلسة اللي المفروض تكون خلصت
+    last_bar = df.apply(calc_last_bar, axis=1)
+    df = pd.concat([df, last_bar], axis=1)
+    df["الجلسة_المتوقعة"] = expected_last_session(now_cairo)
+
     # 7) ترتيب الأعمدة
     final_cols = [
         "الرمز", "اسم السهم", "التصنيف",
@@ -622,6 +659,7 @@ def process_all(df_result, df_egxbot):
         "MA_20", "MA_50", "MA_200",
         "MA_20_diff", "MA_50_diff", "MA_200_diff",
         "الاتجاه",
+        "تاريخ_آخر_شمعة", "الجلسة_المتوقعة",
         "RSI", "RSI_حالة", "RSI_لون",
         "MACD", "MACD_Signal", "MACD_Histogram", "MACD_حالة",
         "Stochastic", "Stochastic_حالة",
@@ -680,6 +718,18 @@ def get_stats(df):
             if "RSI" in df.columns else []
         ),
         "levels_ok": int(df["الدعم الأول"].notna().sum()) if "الدعم الأول" in df.columns else 0,
+        "last_bar_date": (
+            str(df["تاريخ_آخر_شمعة"].dropna().max()) if "تاريخ_آخر_شمعة" in df.columns
+            and df["تاريخ_آخر_شمعة"].notna().any() else None
+        ),
+        "expected_session": (
+            str(df["الجلسة_المتوقعة"].iloc[0]) if "الجلسة_المتوقعة" in df.columns
+            and df["الجلسة_المتوقعة"].notna().any() else None
+        ),
+        "lagging_names": (
+            int((df["تاريخ_آخر_شمعة"] < df["الجلسة_المتوقعة"]).sum())
+            if "تاريخ_آخر_شمعة" in df.columns and "الجلسة_المتوقعة" in df.columns else 0
+        ),
         "stop_above_support": (
             int((df["المسافة_الوقف_عن_الدعم"] > 0).sum())
             if "المسافة_الوقف_عن_الدعم" in df.columns else 0

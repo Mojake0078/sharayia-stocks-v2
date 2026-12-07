@@ -55,6 +55,25 @@ def test_real_pipeline_output_has_no_duplicate_columns():
     assert_unique_columns(df, "snapshot")
 
 
+def test_expected_session_is_the_last_closed_one():
+    """البورصة أحد-خميس، الإغلاق 14:30. الجلسة اللي خلصت بس هي اللي تتحسب."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from process import expected_last_session
+
+    cairo = ZoneInfo("Africa/Cairo")
+    cases = [
+        (datetime(2026, 12, 7, 3, 54, tzinfo=cairo), "2026-12-06"),   # Monday before open
+        (datetime(2026, 12, 7, 15, 0, tzinfo=cairo), "2026-12-07"),   # Monday after close
+        (datetime(2026, 12, 11, 10, 0, tzinfo=cairo), "2026-12-10"),  # Friday, market shut
+        (datetime(2026, 12, 12, 10, 0, tzinfo=cairo), "2026-12-10"),  # Saturday
+        (datetime(2026, 12, 6, 9, 0, tzinfo=cairo), "2026-12-03"),    # Sunday before open
+    ]
+    for now, expected in cases:
+        got = expected_last_session(now)
+        assert got == expected, f"{now}: expected {expected}, got {got}"
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

@@ -116,6 +116,18 @@ def _excluded_line(stats):
     return "\n".join(parts) + "\n"
 
 
+def _close_date_line(stats):
+    """المؤشرات على أنهي إغلاق بالظبط، ولو في جلسة ناقصة تتقال مش تتسكت."""
+    last = stats.get("last_bar_date")
+    expected = stats.get("expected_session")
+    if not last:
+        return ""
+    line = f"📅 محسوبة على إغلاق *{last}*"
+    if expected and last < expected:
+        line += f" — وجلسة *{expected}* لسه مش في السجل (المصدر بيتأخر)"
+    return line + "\n"
+
+
 def _stop_gap_line(stats):
     """الوقف والدعم أساسهم مختلف، فالمسافة بينهم بتتكتب بدل ما القارئ يفترضها."""
     gap = stats.get("stop_gap_max") or {}
@@ -164,6 +176,7 @@ def send_daily_report(stats):
 {_stop_gap_line(stats)}
 ━━━━━━━━━━━━━━━━━━━━
 📐 *المؤشرات الفنية:* محسوبة من سجل أسعار يومي حقيقي لـ *{stats.get('tech_covered', 0)}* من *{stats.get('total', 0)}* سهم
+{_close_date_line(stats)}
 _{_DESCRIPTIVE}_
 {_missing_line(stats)}{_excluded_line(stats)}
 """
@@ -192,16 +205,26 @@ def send_startup_message():
     return send_message(text)
 
 
-def send_price_warning(old_count, total, oldest_hours):
+def send_price_warning(lagging_count, total, oldest_hours=None, last_bar=None, expected=None):
+    """تحذير تأخر البيانات: بيتقاس بتاريخ آخر شمعة، مش بوقت سحبنا للسعر."""
     now = datetime.now(CAIRO_TZ).strftime('%Y-%m-%d %H:%M')
-    text = f"""⚠️ *تحذير: أسعار قديمة*
+    if last_bar and expected:
+        text = f"""⚠️ *تحذير: المؤشرات على إغلاق قديم*
 
 🕐 {now} (القاهرة)
 
-🔴 *{old_count}* من *{total}* سهم عندهم أسعار قديمة
-📅 أقدم تحديث: منذ *{oldest_hours}* ساعة
+📅 آخر شمعة في السجل: *{last_bar}*
+📅 آخر جلسة تداول: *{expected}*
+🔴 *{lagging_count}* من *{total}* سهم سجلهم ناقص الجلسة الأخيرة
 
-💡 *السبب:* الموقع لسه محدّثش بيانات اليوم
-🔄 *الحل:* انتظر شوية وشغّل التحديث تاني
+💡 *السبب:* مصدر الأسعار التاريخية لسه محدّثش الجلسة
+🔄 *الحل:* التقرير شغال، بس المؤشرات على الإغلاق اللي قبله
+"""
+    else:
+        text = f"""⚠️ *تحذير: أسعار قديمة*
+
+🕐 {now} (القاهرة)
+
+🔴 *{lagging_count}* من *{total}* سهم عندهم أسعار قديمة
 """
     return send_message(text)

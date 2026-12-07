@@ -179,18 +179,21 @@ async def daily_pipeline_async():
         build_all_excel(df_final)
         log(f"✅ Excel: {EXCEL_FILE}")
 
-        # 6.5) تحذير الأسعار القديمة
-        if "حالة_التحديث" in df_final.columns:
-            old_prices = df_final[
-                df_final["حالة_التحديث"].isin(["🟠 قديم", "🔴 قديم جدًا"])
-            ]
-            if len(old_prices) > 0:
-                log(f"\n⚠️ Warning: {len(old_prices)} stocks have old prices")
-                oldest = df_final["عمر_السعر_ساعات"].max()
+        # 6.5) تحذير تأخر البيانات — بيتقاس بتاريخ آخر شمعة في السجل مقابل
+        # آخر جلسة تداول فعلية، مش بوقت سحبنا للسعر. الفحص القديم كان بيقيس
+        # الساعة اللي إحنا سحبنا فيها، فماكانش قادر يفشل أصلاً.
+        if "تاريخ_آخر_شمعة" in df_final.columns and "الجلسة_المتوقعة" in df_final.columns:
+            last_bar = df_final["تاريخ_آخر_شمعة"].dropna().max()
+            expected = df_final["الجلسة_المتوقعة"].dropna()
+            expected = expected.iloc[0] if len(expected) else None
+            if last_bar and expected and str(last_bar) < str(expected):
+                lagging = int((df_final["تاريخ_آخر_شمعة"] < df_final["الجلسة_المتوقعة"]).sum())
+                log(f"\n⚠️ Data lag: indicators are on the close of {last_bar}, "
+                    f"last session {expected} is missing from {lagging} series")
                 try:
-                    send_price_warning(len(old_prices), len(df_final), oldest)
+                    send_price_warning(lagging, len(df_final), None, last_bar, expected)
                 except Exception as e:
-                    log(f"⚠️ Price warning failed: {e}")
+                    log(f"⚠️ Data lag warning failed: {e}")
 
         # 7) تصدير bot_data.json
         export_bot_data(df_final, stats)
