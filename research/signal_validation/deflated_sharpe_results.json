@@ -1,0 +1,13 @@
+{
+  "rule": {
+    "sharpe_per_period": 0.06116,
+    "sharpe_annual": 0.971,
+    "trials": 240,
+    "expected_max_sharpe_annual_from_noise": 2.091,
+    "deflated_sharpe_probability": 0.0499,
+    "observations": 625,
+    "skew": -1.726,
+    "kurtosis": 44.197
+  },
+  "baseline_sharpe_annual": 2.995
+}

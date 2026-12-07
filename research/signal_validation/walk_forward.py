@@ -182,13 +182,14 @@ def sharpe(daily_values):
     return (mu / sd) * math.sqrt(252)
 
 
-def main():
+def run(verbose=True):
     series = load_history()
     for s in series.values():
         s["_dateset"] = set(s["dates"])
     days = calendar(series)
     day_index = {d: i for i, d in enumerate(days)}
-    print(f"{len(series)} series, {len(days)} trading days, {days[0]} to {days[-1]}")
+    if verbose:
+        print(f"{len(series)} series, {len(days)} trading days, {days[0]} to {days[-1]}")
 
     blocks = []
     start = IS_DAYS
@@ -199,6 +200,7 @@ def main():
     oos_returns = []
     baseline_returns = []
     rows = []
+    trial_sharpes = []
 
     for b_start, b_end in blocks:
         is_start, is_end = b_start - IS_DAYS, b_start
@@ -211,6 +213,7 @@ def main():
             sh = sharpe(list(d.values()))
             if sh is None:
                 continue
+            trial_sharpes.append(sh)
             if best is None or sh > best[0]:
                 best = (sh, params)
 
@@ -252,8 +255,9 @@ def main():
     mean_exposure = statistics.fmean([r["mean_exposure_pct"] for r in rows if r["mean_exposure_pct"]]) / 100
     scaled_base = mean_exposure * total_base
 
-    print("\n=== walk-forward blocks ===")
-    for r in rows:
+    if verbose:
+        print("\n=== walk-forward blocks ===")
+    for r in rows if verbose else []:
         print(f"{r['oos_window'][0]} → {r['oos_window'][1]}  "
               f"entry<{r['params']['entry']} exit>{r['params']['exit']} "
               f"trend={r['params']['trend']} hold={r['params']['hold']}  "
@@ -275,12 +279,25 @@ def main():
         "oos_days": len(oos_returns),
         "trials": len(GRID) * len(rows),
     }
-    print("\n=== out of sample, concatenated ===")
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    if verbose:
+        print("\n=== out of sample, concatenated ===")
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
 
-    with open(OUT_JSON, "w") as fh:
-        json.dump({"summary": summary, "blocks": rows}, fh, indent=2, ensure_ascii=False)
-    print(f"\nwritten: {OUT_JSON}")
+        with open(OUT_JSON, "w") as fh:
+            json.dump({"summary": summary, "blocks": rows}, fh, indent=2, ensure_ascii=False)
+        print(f"\nwritten: {OUT_JSON}")
+
+    return {
+        "summary": summary,
+        "blocks": rows,
+        "oos_returns": oos_returns,
+        "baseline_returns": baseline_returns,
+        "trial_sharpes": trial_sharpes,
+    }
+
+
+def main():
+    run(verbose=True)
 
 
 if __name__ == "__main__":
