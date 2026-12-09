@@ -19,6 +19,48 @@ class TelegramRejected(Exception):
     """تليجرام رفض الطلب بشكل نهائي."""
 
 
+def token_shape():
+    """وصف شكل التوكن من غير أي جزء من قيمته."""
+    if not TELEGRAM_TOKEN:
+        return "empty"
+    return (f"len={len(TELEGRAM_TOKEN)} "
+            f"first={'digit' if TELEGRAM_TOKEN[0].isdigit() else 'not-digit'} "
+            f"has_colon={':' in TELEGRAM_TOKEN}")
+
+
+_preflight_result = None
+
+
+def preflight():
+    """يسأل تليجرام «أنا مين» قبل أي إرسال، مرة واحدة في كل تشغيل.
+
+    اللي بيطبع: ok والوصف وشكل التوكن. مفيش أي جزء من التوكن في اللوج.
+    """
+    global _preflight_result
+    if _preflight_result is not None:
+        return _preflight_result
+    if not TELEGRAM_TOKEN:
+        print(f"[telegram] getMe skipped shape={token_shape()}", flush=True)
+        _preflight_result = False
+        return False
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/getMe", timeout=15)
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        ok = bool(j.get("ok"))
+        desc = j.get("description", "")
+        print(f"[telegram] getMe ok={ok} status={r.status_code} "
+              f"description={desc!r} shape={token_shape()}", flush=True)
+        _preflight_result = ok
+        return ok
+    except Exception as e:
+        print(f"[telegram] getMe exception={e.__class__.__name__} shape={token_shape()}", flush=True)
+        _preflight_result = False
+        return False
+
+
 def _describe(r):
     try:
         j = r.json()
@@ -39,6 +81,7 @@ def _check(r):
 
 
 def send_message(text, parse_mode="Markdown", disable_preview=False):
+    preflight()
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         raise TelegramRejected("TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID مش متظبطين")
 
@@ -63,6 +106,7 @@ def send_message(text, parse_mode="Markdown", disable_preview=False):
 
 
 def send_document(file_path, caption=""):
+    preflight()
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         raise TelegramRejected("TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID مش متظبطين")
 

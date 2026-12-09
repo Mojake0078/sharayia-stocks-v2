@@ -78,8 +78,22 @@ EGXBOT_URL = "https://egxbot.com/stock/{}"
 # ============================================================
 # Telegram
 # ============================================================
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+def _clean_secret(raw):
+    """ينضّف *شكل* السر، مش قيمته: مسافة اللصق، علامات التنصيص، وكلمة bot في الأول.
+
+    تليجرام بيرجّع 404 Not Found لما شكل التوكن غلط، و401 Unauthorized لما يكون
+    شكله صح ومش صالح. الاتنين فشل، بس الأول بيتبعت لطلب توكن جديد وهو مش محتاج.
+    """
+    v = (raw or "").strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+        v = v[1:-1].strip()
+    if v[:3].lower() == "bot":
+        v = v[3:].strip()
+    return v
+
+
+TELEGRAM_TOKEN = _clean_secret(os.getenv("TELEGRAM_BOT_TOKEN"))
+TELEGRAM_CHAT_ID = _clean_secret(os.getenv("TELEGRAM_CHAT_ID"))
 
 # ============================================================
 # التخزين: الريبو نفسه (مفيش Google Drive خلاص)
