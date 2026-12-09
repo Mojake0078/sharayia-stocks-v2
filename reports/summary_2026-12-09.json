@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-09",
+  "generated_at": "2026-12-09 02:26",
+  "total_stocks": 81,
+  "stats": {
+    "total": 81,
+    "pure": 17,
+    "strong": 17,
+    "good": 30,
+    "ok": 17,
+    "excellent": 6,
+    "near_support": 14,
+    "weak_liquidity": 8,
+    "warning": 3,
+    "avg_rr": 4.84,
+    "sectors": 28,
+    "rsi_overbought": 1,
+    "rsi_oversold": 1,
+    "macd_bullish": 48,
+    "macd_bearish": 25,
+    "uptrend": 20,
+    "downtrend": 25,
+    "tech_covered": 73,
+    "tech_missing": [
+      "GGRN",
+      "AMII",
+      "GOUR",
+      "KRDI",
+      "ORAS",
+      "VERT",
+      "BONY",
+      "CRST"
+    ],
+    "levels_ok": 73,
+    "last_bar_date": "2026-12-07",
+    "expected_session": "2026-12-08",
+    "lagging_names": 73,
+    "stop_above_support": 30,
+    "stop_gap_max": {
+      "symbol": "AXPH",
+      "stop": 1228.99,
+      "support": 1135.0,
+      "gap": 93.99
+    },
+    "rr_count": 66,
+    "excluded": [
+      "FCMD"
+    ],
+    "excluded_change": {
+      "added": [],
+      "removed": []
+    }
+  }
+}
