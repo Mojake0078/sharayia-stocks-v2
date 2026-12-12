@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-12",
+  "generated_at": "2026-12-12 08:51",
+  "total_stocks": 81,
+  "stats": {
+    "total": 81,
+    "pure": 17,
+    "strong": 17,
+    "good": 30,
+    "ok": 17,
+    "excellent": 7,
+    "near_support": 18,
+    "weak_liquidity": 8,
+    "warning": 5,
+    "avg_rr": 4.35,
+    "sectors": 28,
+    "rsi_overbought": 0,
+    "rsi_oversold": 3,
+    "macd_bullish": 43,
+    "macd_bearish": 30,
+    "uptrend": 19,
+    "downtrend": 28,
+    "tech_covered": 73,
+    "tech_missing": [
+      "GGRN",
+      "AMII",
+      "GOUR",
+      "KRDI",
+      "ORAS",
+      "VERT",
+      "BONY",
+      "CRST"
+    ],
+    "levels_ok": 73,
+    "last_bar_date": "2026-12-10",
+    "expected_session": "2026-12-10",
+    "lagging_names": 0,
+    "stop_above_support": 29,
+    "stop_gap_max": {
+      "symbol": "AJWA",
+      "stop": 282.9,
+      "support": 232.0,
+      "gap": 50.9
+    },
+    "rr_count": 65,
+    "excluded": [
+      "FCMD"
+    ],
+    "excluded_change": {
+      "added": [],
+      "removed": []
+    }
+  }
+}
