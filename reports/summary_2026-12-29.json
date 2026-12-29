@@ -1,6 +1,6 @@
 {
   "date": "2026-12-29",
-  "generated_at": "2026-12-29 01:35",
+  "generated_at": "2026-12-29 23:00",
   "total_stocks": 81,
   "stats": {
     "total": 81,
@@ -8,18 +8,18 @@
     "strong": 17,
     "good": 30,
     "ok": 17,
-    "excellent": 3,
-    "near_support": 12,
-    "weak_liquidity": 12,
-    "warning": 7,
-    "avg_rr": 3.52,
+    "excellent": 1,
+    "near_support": 10,
+    "weak_liquidity": 10,
+    "warning": 11,
+    "avg_rr": 3.24,
     "sectors": 28,
-    "rsi_overbought": 2,
-    "rsi_oversold": 7,
-    "macd_bullish": 43,
-    "macd_bearish": 30,
-    "uptrend": 16,
-    "downtrend": 35,
+    "rsi_overbought": 1,
+    "rsi_oversold": 8,
+    "macd_bullish": 44,
+    "macd_bearish": 29,
+    "uptrend": 14,
+    "downtrend": 37,
     "tech_covered": 73,
     "tech_missing": [
       "GGRN",
@@ -32,17 +32,17 @@
       "CRST"
     ],
     "levels_ok": 73,
-    "last_bar_date": "2026-12-27",
-    "expected_session": "2026-12-28",
+    "last_bar_date": "2026-12-28",
+    "expected_session": "2026-12-29",
     "lagging_names": 73,
-    "stop_above_support": 31,
+    "stop_above_support": 35,
     "stop_gap_max": {
-      "symbol": "MOSC",
-      "stop": 235.97,
-      "support": 198.01,
-      "gap": 37.96
+      "symbol": "CPCI",
+      "stop": 444.4,
+      "support": 431.2,
+      "gap": 13.2
     },
-    "rr_count": 66,
+    "rr_count": 68,
     "excluded": [
       "FCMD"
     ],
